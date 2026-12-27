@@ -54,3 +54,13 @@ class TestKernelGateAndKaveri(unittest.TestCase):
         for rel in ("build_files/00-common.sh", "build_files/10-kernel.sh", "system_files/usr/libexec/htpc-enroll-mok"):
             res = subprocess.run(["bash", "-n", str(REPO / rel)], capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, f"{rel}: {res.stderr}")
+
+    def test_kernel_script_uses_ogc_versionlock_shims_and_skips_xpadneo(self):
+        text = (REPO / "build_files/10-kernel.sh").read_text()
+        self.assertNotIn("kmod-xpadneo", text)
+        self.assertIn("kmod-xone", text)
+        self.assertIn("dnf5 versionlock delete", text)
+        self.assertIn("dnf5 versionlock add", text)
+        self.assertIn("05-rpmostree.install", text)
+        self.assertIn("50-dracut.install", text)
+        self.assertIn("DRACUT_NO_XATTR=1", text)

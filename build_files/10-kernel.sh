@@ -21,6 +21,34 @@ AKMODS_KMOD_DIRS=(
     /tmp/akmods-extra/rpms/kmods
 )
 
+KERNEL_INSTALL_DIR="/usr/lib/kernel/install.d"
+SHIM_SCRIPTS=(
+    05-rpmostree.install
+    50-dracut.install
+)
+SHIMS_ACTIVE=0
+
+restore_kernel_install_shims() {
+    if (( SHIMS_ACTIVE == 0 )); then
+        return 0
+    fi
+    local script
+    for script in "${SHIM_SCRIPTS[@]}"; do
+        local target="${KERNEL_INSTALL_DIR}/${script}"
+        local backup="${target}.bak"
+        if [[ -f "${backup}" ]]; then
+            mv -f "${backup}" "${target}"
+        else
+            rm -f "${target}"
+        fi
+    done
+    SHIMS_ACTIVE=0
+}
+trap restore_kernel_install_shims EXIT
+
+log "Clearing inherited kernel versionlocks from base image"
+dnf5 versionlock delete kernel kernel-core kernel-modules kernel-modules-core kernel-modules-extra >/dev/null 2>&1 || true
+
 log "Removing stock kernel packages without cascading dependency removal"
 installed_stock=()
 for pkg in "${STOCK_KERNEL_PKGS[@]}"; do
@@ -64,15 +92,41 @@ if [[ -d "${AKMODS_UBLUE_DIR}" ]]; then
     done < <(find "${AKMODS_UBLUE_DIR}" -maxdepth 2 -type f -name 'ublue-os-akmods-addons*.rpm' | sort)
 fi
 
+if [[ -d "${KERNEL_INSTALL_DIR}" ]]; then
+    log "Shimming kernel install.d triggers during OGC kernel installation"
+    SHIMS_ACTIVE=1
+    for script in "${SHIM_SCRIPTS[@]}"; do
+        target="${KERNEL_INSTALL_DIR}/${script}"
+        if [[ -e "${target}" ]]; then
+            mv -f "${target}" "${target}.bak"
+        fi
+        printf '%s\n' '#!/bin/sh' 'exit 0' > "${target}"
+        chmod +x "${target}"
+    done
+fi
+
 log "Installing OGC kernel RPMs (${#install_rpms[@]} package(s))"
 dnf5 -y install --setopt=install_weak_deps=False "${install_rpms[@]}"
+
+restore_kernel_install_shims
+
+lock_pkgs=()
+for pkg in kernel kernel-core kernel-modules kernel-modules-core kernel-modules-extra; do
+    if rpm -q "${pkg}" >/dev/null 2>&1; then
+        lock_pkgs+=("${pkg}")
+    fi
+done
+if (( ${#lock_pkgs[@]} > 0 )); then
+    log "Versionlocking installed OGC kernel packages: ${lock_pkgs[*]}"
+    dnf5 versionlock add "${lock_pkgs[@]}"
+fi
 
 kmod_rpms=()
 for kmod_dir in "${AKMODS_KMOD_DIRS[@]}"; do
     [[ -d "${kmod_dir}" ]] || continue
     while IFS= read -r kmod_rpm; do
         kmod_rpms+=("${kmod_rpm}")
-    done < <(find "${kmod_dir}" -maxdepth 3 -type f \( -name 'kmod-xone*.rpm' -o -name 'kmod-xpadneo*.rpm' \) | sort)
+    done < <(find "${kmod_dir}" -maxdepth 3 -type f -name 'kmod-xone*.rpm' | sort)
 done
 
 if (( ${#kmod_rpms[@]} > 0 )); then
@@ -82,7 +136,7 @@ if (( ${#kmod_rpms[@]} > 0 )); then
     done
     dnf5 -y install --setopt=install_weak_deps=False "${kmod_rpms[@]}"
 else
-    log "No optional controller kmods (kmod-xone, kmod-xpadneo) found; continuing"
+    log "No optional controller kmods (kmod-xone) found; continuing"
 fi
 
 mapfile -t kvers < <(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-core)
@@ -135,11 +189,9 @@ fi
 
 # Verify installed out-of-tree controller kmods report a signer
 installed_kmods=()
-for pkg_pattern in 'kmod-xone*' 'kmod-xpadneo*'; do
-    while IFS= read -r pkg; do
-        [[ -n "${pkg}" ]] && installed_kmods+=("${pkg}")
-    done < <(rpm -qa "${pkg_pattern}" | sort)
-done
+while IFS= read -r pkg; do
+    [[ -n "${pkg}" ]] && installed_kmods+=("${pkg}")
+done < <(rpm -qa 'kmod-xone*' | sort)
 
 if (( ${#installed_kmods[@]} > 0 )) && command -v modinfo >/dev/null 2>&1; then
     for pkg in "${installed_kmods[@]}"; do
@@ -156,7 +208,7 @@ fi
 
 log "Running depmod and regenerating initramfs for ${KVER}"
 depmod -a "${KVER}"
-dracut --no-hostonly --kver "${KVER}" --reproducible -v --add ostree -f "/usr/lib/modules/${KVER}/initramfs.img"
+DRACUT_NO_XATTR=1 dracut --no-hostonly --kver "${KVER}" --reproducible -v --add ostree -f "/usr/lib/modules/${KVER}/initramfs.img"
 chmod 0600 "/usr/lib/modules/${KVER}/initramfs.img"
 
 log "OGC kernel setup complete for ${KVER}"

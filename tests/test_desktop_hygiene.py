@@ -66,24 +66,26 @@ class TestDesktopHygieneAndCodecs(unittest.TestCase):
             self.assertIn("--exclude=", text, f"{rel} should exclude kernel packages during dnf5 ops")
             self.assertIn("kernel-core", text, f"{rel} should exclude kernel-core during dnf5 ops")
 
-    def test_codecs_drops_libavcodec_freeworld_and_marks_retired_packages_optional(self):
+    def test_codecs_uses_negativo17_multimedia_without_rpmfusion_conflict(self):
         text = (REPO / "build_files/30-codecs.sh").read_text()
-        self.assertNotIn("libavcodec-freeworld", text)
-        for pkg in (
+        for forbidden in (
+            "rpmfusion-free-release",
+            "rpmfusion-nonfree-release",
             "mesa-va-drivers-freeworld",
-            "ffmpeg",
-            "gstreamer1-plugins-ugly",
-            "gstreamer1-plugins-bad-freeworld",
-            "gstreamer1-plugin-libav",
+            "libavcodec-freeworld",
         ):
-            self.assertIn(pkg, text)
-        self.assertIn("dnf5 repoquery --quiet --available mesa-vdpau-drivers-freeworld", text)
-        self.assertIn("swap_or_install mesa-vdpau-drivers mesa-vdpau-drivers-freeworld", text)
-        for line in text.splitlines():
-            if "dnf5" in line and "swap" in line:
-                self.assertNotIn("--skip-unavailable", line)
-        self.assertIn("OPTIONAL_CODEC_PKGS=(\n    gstreamer1-vaapi\n)", text)
-        opt_install = 'dnf5 -y install "${KERNEL_EXCLUDE}" --skip-unavailable "${OPTIONAL_CODEC_PKGS[@]}"'
-        self.assertIn(opt_install, text)
-        self.assertNotIn(f"{opt_install} \\", text)
+            self.assertNotIn(forbidden, text, f"30-codecs.sh must not reference {forbidden}")
+        for required in (
+            "fedora-multimedia",
+            "ffmpeg",
+            "ffmpeg-libs",
+            "mesa-va-drivers",
+            "gstreamer1-plugins-ugly",
+            "gstreamer1-plugins-bad",
+            "gstreamer1-libav",
+            "KERNEL_EXCLUDE",
+        ):
+            self.assertIn(required, text)
+        self.assertIn("OPTIONAL_CODEC_PKGS=(", text)
+        self.assertIn("--skip-unavailable", text)
         self.assertNotIn("|| log", text)

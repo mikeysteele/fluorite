@@ -7,70 +7,51 @@ source "${SCRIPT_DIR}/00-common.sh"
 
 KERNEL_EXCLUDE="--exclude=kernel,kernel-core,kernel-modules,kernel-modules-core,kernel-modules-extra,kernel-uki-virt"
 
-FEDORA_VER="$(rpm -E %fedora)"
-[[ "${FEDORA_VER}" =~ ^[0-9]+$ ]] || die "Failed to detect Fedora release version (got: ${FEDORA_VER})"
+dnf5 repolist --enabled | grep -q fedora-multimedia \
+    || die "Expected fedora-multimedia (Negativo17) repo to be enabled in base image"
 
-rpmfusion_rpms=()
-if ! rpm -q rpmfusion-free-release >/dev/null 2>&1; then
-    rpmfusion_rpms+=("https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-${FEDORA_VER}.noarch.rpm")
-fi
-if ! rpm -q rpmfusion-nonfree-release >/dev/null 2>&1; then
-    rpmfusion_rpms+=("https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-${FEDORA_VER}.noarch.rpm")
-fi
+CORE_MEDIA_PKGS=(
+    ffmpeg
+    ffmpeg-libs
+    mesa-va-drivers
+    libva-utils
+)
 
-if (( ${#rpmfusion_rpms[@]} > 0 )); then
-    log "Enabling RPM Fusion Free and Nonfree repositories for Fedora ${FEDORA_VER}"
-    dnf5 -y install "${KERNEL_EXCLUDE}" "${rpmfusion_rpms[@]}"
-else
-    log "RPM Fusion Free and Nonfree release packages already installed"
-fi
-
-swap_or_install() {
-    local from_pkg="$1"
-    local to_pkg="$2"
-
-    if rpm -q "${to_pkg}" >/dev/null 2>&1; then
-        log "${to_pkg} already installed; skipping swap from ${from_pkg}"
-        return 0
+missing_core=()
+for pkg in "${CORE_MEDIA_PKGS[@]}"; do
+    if ! rpm -q "${pkg}" >/dev/null 2>&1; then
+        missing_core+=("${pkg}")
     fi
+done
 
-    if rpm -q "${from_pkg}" >/dev/null 2>&1; then
-        log "Swapping ${from_pkg} -> ${to_pkg}"
-        dnf5 -y swap "${KERNEL_EXCLUDE}" --allowerasing "${from_pkg}" "${to_pkg}"
-    else
-        log "Installing ${to_pkg} (${from_pkg} not installed)"
-        dnf5 -y install "${KERNEL_EXCLUDE}" --allowerasing "${to_pkg}"
-    fi
-}
-
-swap_or_install mesa-va-drivers mesa-va-drivers-freeworld
-swap_or_install ffmpeg-free ffmpeg
-
-if rpm -q mesa-vdpau-drivers-freeworld >/dev/null 2>&1; then
-    log "mesa-vdpau-drivers-freeworld already installed; skipping optional swap"
-elif [[ -n "$(dnf5 repoquery --quiet --available mesa-vdpau-drivers-freeworld 2>/dev/null)" ]]; then
-    swap_or_install mesa-vdpau-drivers mesa-vdpau-drivers-freeworld
+if (( ${#missing_core[@]} > 0 )); then
+    log "Installing missing core non-free multimedia packages: ${missing_core[*]}"
+    dnf5 -y install "${KERNEL_EXCLUDE}" --allowerasing "${missing_core[@]}"
 else
-    log "Optional package mesa-vdpau-drivers-freeworld not available in enabled repositories; skipping"
+    log "Core non-free multimedia packages already installed (${CORE_MEDIA_PKGS[*]})"
 fi
 
 CODEC_PKGS=(
     gstreamer1-plugins-ugly
-    gstreamer1-plugins-bad-freeworld
-    gstreamer1-plugin-libav
+    gstreamer1-plugins-bad
+    gstreamer1-libav
 )
 
-log "Installing required multimedia codec packages"
-dnf5 -y install "${KERNEL_EXCLUDE}" "${CODEC_PKGS[@]}"
+log "Installing required GStreamer multimedia codec packages"
+dnf5 -y install "${KERNEL_EXCLUDE}" --allowerasing "${CODEC_PKGS[@]}"
 
 OPTIONAL_CODEC_PKGS=(
     gstreamer1-vaapi
+    mesa-vdpau-drivers
 )
 
 log "Installing optional multimedia codec packages if available"
 dnf5 -y install "${KERNEL_EXCLUDE}" --skip-unavailable "${OPTIONAL_CODEC_PKGS[@]}"
 
-log "Verifying freeworld VA-API drivers and ffmpeg"
-rpm -q mesa-va-drivers-freeworld ffmpeg
+log "Verifying full ffmpeg and AMD VA-API multimedia stack"
+if rpm -q ffmpeg-free >/dev/null 2>&1; then
+    die "Conflicting ffmpeg-free is installed instead of full ffmpeg"
+fi
+rpm -q mesa-va-drivers ffmpeg ffmpeg-libs
 
 log "Non-free AMD codec setup complete"
