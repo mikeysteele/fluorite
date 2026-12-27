@@ -1,0 +1,6 @@
+[Unit]
+Description=Reboot during maintenance window if an OS update is staged
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/htpc-maintenance-reboot

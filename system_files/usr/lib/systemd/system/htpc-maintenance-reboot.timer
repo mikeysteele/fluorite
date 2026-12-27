@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily maintenance window check for staged OS updates
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+BOOTC_BIN="${BOOTC_BIN:-bootc}"
+RPM_OSTREE_BIN="${RPM_OSTREE_BIN:-rpm-ostree}"
+SYSTEMCTL_BIN="${SYSTEMCTL_BIN:-systemctl}"
+
+is_available() {
+    local bin="$1"
+    if [[ "${bin}" == */* ]]; then
+        [[ -x "${bin}" ]]
+    else
+        command -v "${bin}" >/dev/null 2>&1
+    fi
+}
+
+staged=false
+
+if is_available "${BOOTC_BIN}"; then
+    if status_json="$("${BOOTC_BIN}" status --format=json 2>/dev/null)"; then
+        if printf '%s' "${status_json}" | jq -e '.status.staged != null' >/dev/null 2>&1; then
+            staged=true
+        fi
+    fi
+elif is_available "${RPM_OSTREE_BIN}"; then
+    if status_json="$("${RPM_OSTREE_BIN}" status --json 2>/dev/null)"; then
+        if printf '%s' "${status_json}" | jq -e '[.deployments[]? | select(.staged == true)] | length > 0' >/dev/null 2>&1; then
+            staged=true
+        fi
+    fi
+fi
+
+if [[ "${staged}" == "true" ]]; then
+    exec "${SYSTEMCTL_BIN}" reboot
+fi
+
+exit 0
