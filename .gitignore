@@ -1,0 +1,6 @@
+cosign.key
+*.key
+output/
+__pycache__/
+*.pyc
+.superpowers/

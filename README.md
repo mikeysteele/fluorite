@@ -125,7 +125,7 @@ sudo tee /etc/ssh/sshd_config.d/99-key-only.conf >/dev/null <<'EOF'
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 EOF
-sudo systemctl enable --now sshd
+sudo sshd -t && sudo systemctl reload sshd
 ```
 
 Verify your key login works in a second terminal before closing your current session.

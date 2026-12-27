@@ -83,5 +83,19 @@ class TestWorkflowsAndDocs(unittest.TestCase):
             "just build",
             "htpc-maintenance-reboot.timer",
             "PasswordAuthentication no",
+            "sudo sshd -t && sudo systemctl reload sshd",
         ):
             self.assertIn(snippet, readme, f"README missing {snippet!r}")
+        self.assertNotIn("systemctl enable --now sshd", readme)
+
+    def test_gitignore_excludes_keys_and_build_artifacts(self):
+        gitignore_path = REPO / ".gitignore"
+        self.assertTrue(gitignore_path.is_file(), "missing root .gitignore")
+        entries = {
+            line.strip()
+            for line in gitignore_path.read_text().splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        }
+        for pattern in ("cosign.key", "*.key", "output/", "__pycache__/"):
+            self.assertIn(pattern, entries, f".gitignore missing {pattern!r}")
+        self.assertNotIn("cosign.pub", entries, ".gitignore must not ignore cosign.pub")
