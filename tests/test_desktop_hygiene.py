@@ -65,3 +65,19 @@ class TestDesktopHygieneAndCodecs(unittest.TestCase):
             text = (REPO / rel).read_text()
             self.assertIn("--exclude=", text, f"{rel} should exclude kernel packages during dnf5 ops")
             self.assertIn("kernel-core", text, f"{rel} should exclude kernel-core during dnf5 ops")
+
+    def test_codecs_drops_libavcodec_freeworld_and_marks_retired_packages_optional(self):
+        text = (REPO / "build_files/30-codecs.sh").read_text()
+        self.assertNotIn("libavcodec-freeworld", text)
+        for pkg in (
+            "mesa-va-drivers-freeworld",
+            "ffmpeg",
+            "gstreamer1-plugins-ugly",
+            "gstreamer1-plugins-bad-freeworld",
+            "gstreamer1-plugin-libav",
+        ):
+            self.assertIn(pkg, text)
+        self.assertIn("--skip-unavailable mesa-vdpau-drivers mesa-vdpau-drivers-freeworld", text)
+        self.assertIn("--skip-unavailable mesa-vdpau-drivers-freeworld", text)
+        self.assertIn("OPTIONAL_CODEC_PKGS=(\n    gstreamer1-vaapi\n)", text)
+        self.assertIn('--skip-unavailable "${OPTIONAL_CODEC_PKGS[@]}"', text)

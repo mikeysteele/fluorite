@@ -44,19 +44,36 @@ swap_or_install() {
 }
 
 swap_or_install mesa-va-drivers mesa-va-drivers-freeworld
-swap_or_install mesa-vdpau-drivers mesa-vdpau-drivers-freeworld
 swap_or_install ffmpeg-free ffmpeg
 
+if rpm -q mesa-vdpau-drivers-freeworld >/dev/null 2>&1; then
+    log "mesa-vdpau-drivers-freeworld already installed; skipping optional swap"
+elif rpm -q mesa-vdpau-drivers >/dev/null 2>&1; then
+    log "Attempting optional swap: mesa-vdpau-drivers -> mesa-vdpau-drivers-freeworld"
+    dnf5 -y swap "${KERNEL_EXCLUDE}" --allowerasing --skip-unavailable mesa-vdpau-drivers mesa-vdpau-drivers-freeworld \
+        || log "Optional package mesa-vdpau-drivers-freeworld unavailable or swap skipped; keeping existing state"
+else
+    log "Attempting optional install: mesa-vdpau-drivers-freeworld"
+    dnf5 -y install "${KERNEL_EXCLUDE}" --skip-unavailable mesa-vdpau-drivers-freeworld \
+        || log "Optional package mesa-vdpau-drivers-freeworld unavailable; continuing"
+fi
+
 CODEC_PKGS=(
-    libavcodec-freeworld
     gstreamer1-plugins-ugly
     gstreamer1-plugins-bad-freeworld
     gstreamer1-plugin-libav
+)
+
+log "Installing required multimedia codec packages"
+dnf5 -y install "${KERNEL_EXCLUDE}" "${CODEC_PKGS[@]}"
+
+OPTIONAL_CODEC_PKGS=(
     gstreamer1-vaapi
 )
 
-log "Installing additional multimedia codec packages"
-dnf5 -y install "${KERNEL_EXCLUDE}" "${CODEC_PKGS[@]}"
+log "Installing optional multimedia codec packages if available"
+dnf5 -y install "${KERNEL_EXCLUDE}" --skip-unavailable "${OPTIONAL_CODEC_PKGS[@]}" \
+    || log "Optional codec package(s) unavailable (${OPTIONAL_CODEC_PKGS[*]}); continuing"
 
 log "Verifying freeworld VA-API drivers and ffmpeg"
 rpm -q mesa-va-drivers-freeworld ffmpeg
