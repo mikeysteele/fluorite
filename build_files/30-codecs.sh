@@ -48,14 +48,10 @@ swap_or_install ffmpeg-free ffmpeg
 
 if rpm -q mesa-vdpau-drivers-freeworld >/dev/null 2>&1; then
     log "mesa-vdpau-drivers-freeworld already installed; skipping optional swap"
-elif rpm -q mesa-vdpau-drivers >/dev/null 2>&1; then
-    log "Attempting optional swap: mesa-vdpau-drivers -> mesa-vdpau-drivers-freeworld"
-    dnf5 -y swap "${KERNEL_EXCLUDE}" --allowerasing --skip-unavailable mesa-vdpau-drivers mesa-vdpau-drivers-freeworld \
-        || log "Optional package mesa-vdpau-drivers-freeworld unavailable or swap skipped; keeping existing state"
+elif [[ -n "$(dnf5 repoquery --quiet --available mesa-vdpau-drivers-freeworld 2>/dev/null)" ]]; then
+    swap_or_install mesa-vdpau-drivers mesa-vdpau-drivers-freeworld
 else
-    log "Attempting optional install: mesa-vdpau-drivers-freeworld"
-    dnf5 -y install "${KERNEL_EXCLUDE}" --skip-unavailable mesa-vdpau-drivers-freeworld \
-        || log "Optional package mesa-vdpau-drivers-freeworld unavailable; continuing"
+    log "Optional package mesa-vdpau-drivers-freeworld not available in enabled repositories; skipping"
 fi
 
 CODEC_PKGS=(
@@ -72,8 +68,7 @@ OPTIONAL_CODEC_PKGS=(
 )
 
 log "Installing optional multimedia codec packages if available"
-dnf5 -y install "${KERNEL_EXCLUDE}" --skip-unavailable "${OPTIONAL_CODEC_PKGS[@]}" \
-    || log "Optional codec package(s) unavailable (${OPTIONAL_CODEC_PKGS[*]}); continuing"
+dnf5 -y install "${KERNEL_EXCLUDE}" --skip-unavailable "${OPTIONAL_CODEC_PKGS[@]}"
 
 log "Verifying freeworld VA-API drivers and ffmpeg"
 rpm -q mesa-va-drivers-freeworld ffmpeg

@@ -77,7 +77,13 @@ class TestDesktopHygieneAndCodecs(unittest.TestCase):
             "gstreamer1-plugin-libav",
         ):
             self.assertIn(pkg, text)
-        self.assertIn("--skip-unavailable mesa-vdpau-drivers mesa-vdpau-drivers-freeworld", text)
-        self.assertIn("--skip-unavailable mesa-vdpau-drivers-freeworld", text)
+        self.assertIn("dnf5 repoquery --quiet --available mesa-vdpau-drivers-freeworld", text)
+        self.assertIn("swap_or_install mesa-vdpau-drivers mesa-vdpau-drivers-freeworld", text)
+        for line in text.splitlines():
+            if "dnf5" in line and "swap" in line:
+                self.assertNotIn("--skip-unavailable", line)
         self.assertIn("OPTIONAL_CODEC_PKGS=(\n    gstreamer1-vaapi\n)", text)
-        self.assertIn('--skip-unavailable "${OPTIONAL_CODEC_PKGS[@]}"', text)
+        opt_install = 'dnf5 -y install "${KERNEL_EXCLUDE}" --skip-unavailable "${OPTIONAL_CODEC_PKGS[@]}"'
+        self.assertIn(opt_install, text)
+        self.assertNotIn(f"{opt_install} \\", text)
+        self.assertNotIn("|| log", text)
