@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=./00-common.sh
+source "${SCRIPT_DIR}/00-common.sh"
+
+STOCK_KERNEL_PKGS=(
+    kernel
+    kernel-core
+    kernel-modules
+    kernel-modules-core
+    kernel-modules-extra
+    kernel-uki-virt
+)
+
+AKMODS_KERNEL_DIR="/tmp/akmods/kernel-rpms"
+AKMODS_UBLUE_DIR="/tmp/akmods/rpms/ublue-os"
+AKMODS_KMOD_DIRS=(
+    /tmp/akmods/rpms/kmods
+    /tmp/akmods-extra/rpms/kmods
+)
+
+log "Removing stock kernel packages without cascading dependency removal"
+installed_stock=()
+for pkg in "${STOCK_KERNEL_PKGS[@]}"; do
+    if rpm -q "${pkg}" >/dev/null 2>&1; then
+        installed_stock+=("${pkg}")
+    fi
+done
+
+if (( ${#installed_stock[@]} > 0 )); then
+    rpm --erase --nodeps "${installed_stock[@]}"
+fi
+
+if [[ -d /usr/lib/modules ]]; then
+    log "Clearing leftover stock module directories under /usr/lib/modules"
+    rm -rf /usr/lib/modules/*
+fi
+
+[[ -d "${AKMODS_KERNEL_DIR}" ]] || die "Missing OGC kernel RPM directory: ${AKMODS_KERNEL_DIR}"
+
+shopt -s nullglob
+kernel_rpms=()
+for rpm_path in "${AKMODS_KERNEL_DIR}"/kernel-*.rpm; do
+    base="$(basename -- "${rpm_path}")"
+    case "${base}" in
+        *-devel*|*-debug*)
+            log "Skipping non-runtime kernel RPM: ${base}"
+            continue
+            ;;
+    esac
+    kernel_rpms+=("${rpm_path}")
+done
+shopt -u nullglob
+
+(( ${#kernel_rpms[@]} > 0 )) || die "No OGC kernel RPMs found in ${AKMODS_KERNEL_DIR}"
+
+install_rpms=("${kernel_rpms[@]}")
+
+if [[ -d "${AKMODS_UBLUE_DIR}" ]]; then
+    while IFS= read -r addon_rpm; do
+        install_rpms+=("${addon_rpm}")
+    done < <(find "${AKMODS_UBLUE_DIR}" -maxdepth 2 -type f -name 'ublue-os-akmods-addons*.rpm' | sort)
+fi
+
+log "Installing OGC kernel RPMs (${#install_rpms[@]} package(s))"
+dnf5 -y install --setopt=install_weak_deps=False "${install_rpms[@]}"
+
+kmod_rpms=()
+for kmod_dir in "${AKMODS_KMOD_DIRS[@]}"; do
+    [[ -d "${kmod_dir}" ]] || continue
+    while IFS= read -r kmod_rpm; do
+        kmod_rpms+=("${kmod_rpm}")
+    done < <(find "${kmod_dir}" -maxdepth 3 -type f \( -name 'kmod-xone*.rpm' -o -name 'kmod-xpadneo*.rpm' \) | sort)
+done
+
+if (( ${#kmod_rpms[@]} > 0 )); then
+    log "Installing available controller kmods:"
+    for kmod_rpm in "${kmod_rpms[@]}"; do
+        log "  - ${kmod_rpm}"
+    done
+    dnf5 -y install --setopt=install_weak_deps=False "${kmod_rpms[@]}"
+else
+    log "No optional controller kmods (kmod-xone, kmod-xpadneo) found; continuing"
+fi
+
+mapfile -t kvers < <(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-core)
+if (( ${#kvers[@]} != 1 )); then
+    die "Expected exactly 1 installed kernel-core package, found ${#kvers[@]}: ${kvers[*]}"
+fi
+
+KVER="${kvers[0]}"
+log "Verifying installed OGC kernel version: ${KVER}"
+assert_kernel_ge_7_3 "${KVER}" || die "OGC kernel version gate failed for ${KVER}"
+
+# Secure Boot readiness checks
+MOK_CERT=""
+for candidate in \
+    /etc/pki/akmods/certs/akmods-ublue.der \
+    /etc/pki/akmods/certs/public_key.der; do
+    if [[ -f "${candidate}" ]]; then
+        MOK_CERT="${candidate}"
+        break
+    fi
+done
+
+if [[ -n "${MOK_CERT}" ]]; then
+    log "Found MOK certificate: ${MOK_CERT}"
+else
+    log "WARNING: No MOK certificate found under /etc/pki/akmods/certs/ (checked akmods-ublue.der, public_key.der)"
+fi
+
+VMLINUZ="/usr/lib/modules/${KVER}/vmlinuz"
+if [[ -f "${VMLINUZ}" ]]; then
+    if command -v sbverify >/dev/null 2>&1; then
+        log "Inspecting vmlinuz signatures with sbverify"
+        sbverify --list "${VMLINUZ}"
+    elif command -v pesign >/dev/null 2>&1; then
+        log "Inspecting vmlinuz signature with pesign"
+        pesign -S -i "${VMLINUZ}"
+    else
+        log "WARNING: Neither sbverify nor pesign installed; skipping vmlinuz signature inspection"
+    fi
+else
+    log "WARNING: Kernel image not found at ${VMLINUZ}"
+fi
+
+# Verify installed out-of-tree controller kmods report a signer
+installed_kmods=()
+for pkg_pattern in 'kmod-xone*' 'kmod-xpadneo*'; do
+    while IFS= read -r pkg; do
+        [[ -n "${pkg}" ]] && installed_kmods+=("${pkg}")
+    done < <(rpm -qa "${pkg_pattern}" | sort)
+done
+
+if (( ${#installed_kmods[@]} > 0 )) && command -v modinfo >/dev/null 2>&1; then
+    for pkg in "${installed_kmods[@]}"; do
+        while IFS= read -r ko_path; do
+            [[ -f "${ko_path}" ]] || continue
+            signer="$(modinfo -F signer "${ko_path}" 2>/dev/null || true)"
+            if [[ -z "${signer}" ]]; then
+                die "Out-of-tree module ${ko_path} (${pkg}) is unsigned (missing modinfo signer)"
+            fi
+            log "Verified module signature: ${ko_path} (signer: ${signer})"
+        done < <(rpm -ql "${pkg}" | grep -E '\.ko(\.xz|\.zst|\.gz)?$' || true)
+    done
+fi
+
+log "Running depmod and regenerating initramfs for ${KVER}"
+depmod -a "${KVER}"
+dracut --no-hostonly --kver "${KVER}" --reproducible -v --add ostree -f "/usr/lib/modules/${KVER}/initramfs.img"
+chmod 0600 "/usr/lib/modules/${KVER}/initramfs.img"
+
+log "OGC kernel setup complete for ${KVER}"

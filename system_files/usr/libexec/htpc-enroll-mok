@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CERT="${MOK_CERT_PATH:-}"
+if [[ -z "${CERT}" ]]; then
+    for candidate in \
+        /etc/pki/akmods/certs/akmods-ublue.der \
+        /etc/pki/akmods/certs/public_key.der; do
+        if [[ -f "${candidate}" ]]; then
+            CERT="${candidate}"
+            break
+        fi
+    done
+fi
+
+if [[ -z "${CERT}" || ! -f "${CERT}" ]]; then
+    printf 'ERROR: MOK certificate not found (checked MOK_CERT_PATH, /etc/pki/akmods/certs/akmods-ublue.der, /etc/pki/akmods/certs/public_key.der)\n' >&2
+    exit 1
+fi
+
+MOKUTIL="${MOKUTIL_BIN:-mokutil}"
+"${MOKUTIL}" --timeout -1
+"${MOKUTIL}" --import "${CERT}"
