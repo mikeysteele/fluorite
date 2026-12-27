@@ -1,0 +1,11 @@
+[Unit]
+Description=Configure first-boot SDDM autologin for Plasma Bigscreen
+Before=display-manager.service
+ConditionPathExists=!/etc/sddm.conf.d/10-autologin.conf
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/htpc-autologin-setup
+
+[Install]
+WantedBy=graphical.target

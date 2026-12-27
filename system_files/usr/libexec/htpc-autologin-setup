@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CONF="${SDDM_AUTOLOGIN_CONF:-/etc/sddm.conf.d/10-autologin.conf}"
+PASSWD="${PASSWD_FILE:-/etc/passwd}"
+
+if [[ -e "${CONF}" ]]; then
+    exit 0
+fi
+
+USER_NAME="$(awk -F: '$3 ~ /^[0-9]+$/ && $3 >= 1000 && $3 < 65534 && $1 != "nobody" { print $1; exit }' "${PASSWD}")"
+
+if [[ -z "${USER_NAME}" ]]; then
+    exit 0
+fi
+
+CONF_DIR="$(dirname "${CONF}")"
+mkdir -p "${CONF_DIR}"
+
+TMP_FILE="$(mktemp "${CONF_DIR}/.10-autologin.conf.XXXXXX")"
+trap 'rm -f "${TMP_FILE}"' EXIT
+
+printf '[Autologin]\nUser=%s\nSession=plasma-bigscreen-wayland\nRelogin=false\n' "${USER_NAME}" > "${TMP_FILE}"
+chmod 0644 "${TMP_FILE}"
+mv -f "${TMP_FILE}" "${CONF}"
