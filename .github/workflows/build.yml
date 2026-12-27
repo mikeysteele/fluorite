@@ -33,6 +33,11 @@ jobs:
           python3 -m unittest discover -s tests -v
           find build_files system_files/usr/libexec -type f -exec bash -n {} +
 
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - name: Compute image metadata
         id: meta
         env:
@@ -51,6 +56,16 @@ jobs:
             echo "image_ref=${image_ref}"
             echo "require_signing_key=${require_signing_key}"
           } >> "${GITHUB_OUTPUT}"
+
+      - name: Validate signing secret
+        if: github.event_name != 'pull_request' && steps.meta.outputs.require_signing_key == '1'
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}
+        run: |
+          if [[ -z "${COSIGN_PRIVATE_KEY}" ]]; then
+            echo "ERROR: cosign.pub is present (REQUIRE_SIGNING_KEY=1) but SIGNING_SECRET is not set." >&2
+            exit 1
+          fi
 
       - name: Build container image
         run: |
@@ -92,9 +107,5 @@ jobs:
           COSIGN_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [[ -z "${COSIGN_PRIVATE_KEY}" ]]; then
-            echo "ERROR: cosign.pub is present (REQUIRE_SIGNING_KEY=1) but SIGNING_SECRET is not set." >&2
-            exit 1
-          fi
           printf '%s' "${GITHUB_TOKEN}" | cosign login "${IMAGE_REGISTRY}" -u "${{ github.actor }}" --password-stdin
           cosign sign --yes --key env://COSIGN_PRIVATE_KEY "${{ steps.meta.outputs.image_ref }}@${{ steps.push.outputs.digest }}"

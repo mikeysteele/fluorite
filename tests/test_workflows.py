@@ -20,6 +20,16 @@ class TestWorkflowsAndDocs(unittest.TestCase):
         self.assertIn("workflow_dispatch:", wf)
         self.assertIn("pull_request:", wf)
         self.assertIn("packages: write", wf)
+        # Validate SIGNING_SECRET before pushing images to GHCR
+        validate_idx = wf.find('[[ -z "${COSIGN_PRIVATE_KEY}" ]]')
+        push_idx = wf.find("podman push")
+        self.assertGreater(validate_idx, -1, "missing SIGNING_SECRET validation check")
+        self.assertGreater(push_idx, -1, "missing podman push step")
+        self.assertLess(
+            validate_idx,
+            push_idx,
+            "SIGNING_SECRET validation must run before podman push",
+        )
 
     def test_iso_workflow_and_disk_config(self):
         wf = (REPO / ".github/workflows/build-iso.yml").read_text()
@@ -27,6 +37,30 @@ class TestWorkflowsAndDocs(unittest.TestCase):
         self.assertIn("quay.io/centos-bootc/bootc-image-builder:latest", wf)
         self.assertIn("--type anaconda-iso", wf)
         self.assertIn("--config /config.toml", wf)
+        self.assertIn("cd output", wf)
+        self.assertIn("[[ -s output/SHA256SUMS ]]", wf)
+        self.assertIn("^[A-Za-z0-9._-]+$", wf)
+        self.assertIn("name: kinote-bigscreen-iso-${{ steps.meta.outputs.image_tag }}", wf)
+        # Ensure steps.meta.outputs.image_ref is passed via env:, never interpolated in run:
+        in_run = False
+        run_indent = 0
+        for line in wf.splitlines():
+            stripped = line.lstrip()
+            indent = len(line) - len(stripped)
+            if stripped.startswith("run:"):
+                in_run = True
+                run_indent = indent
+                self.assertNotIn("${{ steps.meta.outputs.image_ref }}", stripped)
+                continue
+            if in_run:
+                if stripped and indent <= run_indent:
+                    in_run = False
+                else:
+                    self.assertNotIn(
+                        "${{ steps.meta.outputs.image_ref }}",
+                        line,
+                        "image_ref must be passed via env:, not interpolated into run:",
+                    )
         iso_toml = tomllib.loads((REPO / "disk_config/iso.toml").read_text())
         self.assertIn("customizations", iso_toml)
         # Ensure we do not replace Fedora's signed shim EFI bootloader chain

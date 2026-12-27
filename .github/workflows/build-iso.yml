@@ -25,24 +25,39 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - name: Compute image reference
         id: meta
         env:
           RAW_OWNER: ${{ github.repository_owner }}
           IMAGE_TAG: ${{ inputs.image_tag || '45' }}
         run: |
+          if [[ ! "${IMAGE_TAG}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "ERROR: Invalid image_tag '${IMAGE_TAG}'. Allowed characters: A-Z, a-z, 0-9, ., _, -" >&2
+            exit 1
+          fi
           owner="$(printf '%s' "${RAW_OWNER}" | tr '[:upper:]' '[:lower:]')"
           image_ref="${IMAGE_REGISTRY}/${owner}/${IMAGE_NAME}:${IMAGE_TAG}"
-          echo "image_ref=${image_ref}" >> "${GITHUB_OUTPUT}"
+          {
+            echo "image_tag=${IMAGE_TAG}"
+            echo "image_ref=${image_ref}"
+          } >> "${GITHUB_OUTPUT}"
 
       - name: Log in to GHCR and pull image
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_REF: ${{ steps.meta.outputs.image_ref }}
         run: |
           printf '%s' "${GITHUB_TOKEN}" | sudo podman login "${IMAGE_REGISTRY}" -u "${{ github.actor }}" --password-stdin
-          sudo podman pull "${{ steps.meta.outputs.image_ref }}"
+          sudo podman pull "${IMAGE_REF}"
 
       - name: Build ISO with bootc-image-builder
+        env:
+          IMAGE_REF: ${{ steps.meta.outputs.image_ref }}
         run: |
           mkdir -p output
           sudo podman run --rm --privileged --pull=newer \
@@ -55,16 +70,17 @@ jobs:
             --config /config.toml \
             --rootfs ext4 \
             --local \
-            "${{ steps.meta.outputs.image_ref }}"
+            "${IMAGE_REF}"
 
       - name: Generate ISO checksum
         run: |
-          find output -name '*.iso' -exec sha256sum {} + | tee output/SHA256SUMS
+          (cd output && find . -name '*.iso' -exec sha256sum {} + | tee SHA256SUMS)
+          [[ -s output/SHA256SUMS ]]
 
       - name: Upload installer ISO artifact
         uses: actions/upload-artifact@v4
         with:
-          name: kinote-bigscreen-iso-${{ inputs.image_tag || '45' }}
+          name: kinote-bigscreen-iso-${{ steps.meta.outputs.image_tag }}
           path: |
             output/**/*.iso
             output/SHA256SUMS
