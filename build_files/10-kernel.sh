@@ -112,18 +112,25 @@ else
 fi
 
 VMLINUZ="/usr/lib/modules/${KVER}/vmlinuz"
-if [[ -f "${VMLINUZ}" ]]; then
-    if command -v sbverify >/dev/null 2>&1; then
-        log "Inspecting vmlinuz signatures with sbverify"
-        sbverify --list "${VMLINUZ}"
-    elif command -v pesign >/dev/null 2>&1; then
-        log "Inspecting vmlinuz signature with pesign"
-        pesign -S -i "${VMLINUZ}"
-    else
-        log "WARNING: Neither sbverify nor pesign installed; skipping vmlinuz signature inspection"
+[[ -f "${VMLINUZ}" ]] || die "Kernel image not found at ${VMLINUZ}"
+
+if command -v sbverify >/dev/null 2>&1; then
+    log "Inspecting vmlinuz signatures with sbverify"
+    sb_out="$(sbverify --list "${VMLINUZ}" 2>&1)" || die "sbverify failed for ${VMLINUZ}: ${sb_out}"
+    printf '%s\n' "${sb_out}"
+    if [[ "${sb_out}" == *"No signature table present"* || "${sb_out}" != *"signature 1"* ]]; then
+        die "Kernel image ${VMLINUZ} is unsigned (no signature 1 reported by sbverify)"
+    fi
+elif command -v pesign >/dev/null 2>&1; then
+    log "Inspecting vmlinuz signature with pesign"
+    pe_out="$(pesign -S -i "${VMLINUZ}" 2>&1)" || die "pesign failed for ${VMLINUZ}: ${pe_out}"
+    printf '%s\n' "${pe_out}"
+    pe_sig_re="(certificate address is|The signer's common name is)"
+    if [[ "${pe_out}" == *"No signatures found"* || ! "${pe_out}" =~ ${pe_sig_re} ]]; then
+        die "Kernel image ${VMLINUZ} is unsigned (no signature reported by pesign)"
     fi
 else
-    log "WARNING: Kernel image not found at ${VMLINUZ}"
+    log "WARNING: Neither sbverify nor pesign installed; skipping vmlinuz signature inspection"
 fi
 
 # Verify installed out-of-tree controller kmods report a signer
