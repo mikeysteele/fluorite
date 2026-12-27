@@ -77,7 +77,7 @@ We ruled out compiling a custom Fedora Kinoite tree via `rpm-ostree compose` / `
 
 ### 5.2 Kernel Swap & AMD Kaveri Display Core Support
 - Remove the stock Fedora kernel from `kinoite-main:45` and install the OGC kernel RPMs from `ghcr.io/ublue-os/akmods:ogc-45` (plus matching controller kmods such as `xone`/`xpadneo` where available for `ogc-45`).
-- **Hard version gate:** Build script verifies the installed kernel version is `>= 7.3` (using `sort -V` / version comparison) and fails the build if it is lower.
+- **Hard version gate:** Build script verifies the installed kernel version is `>= 7.3` (using `sort -V` / version comparison) and fails the build if it is lower. *(Our call: no silent fallback to non-OGC kernels; `ublue-os/akmods:ogc-45` already tracks Linux `7.3.x`, e.g., `7.3.4-ogc9.1.fc45.x86_64`, so a version below `7.3` should halt the build rather than swap in a different kernel stack.)*
 - Regenerate the initramfs (`dracut`) for the installed OGC kernel so the image boots cleanly.
 - **Kaveri kernel arguments *(our call)*:** Ship `/usr/lib/bootc/kargs.d/10-amd-kaveri.toml` adding `radeon.cik_support=0`, `amdgpu.cik_support=1`, and `amdgpu.dc=1` so `amdgpu` and Display Core are guaranteed active on Kaveri hardware. Document the equivalent `rpm-ostree kargs` one-liner in the README for systems rebasing from an existing Kinoite install.
 
@@ -109,7 +109,7 @@ We ruled out compiling a custom Fedora Kinoite tree via `rpm-ostree compose` / `
   - **TuneD:** Ship Bazzite's `balanced-bazzite` (or HTPC-adapted equivalent) profile and set it as default via `tuned`.
   - **ZRAM:** Configure `/usr/lib/systemd/zram-generator.conf` with `zstd` compression and tuned sizing for smooth playback and multi-app switching (Kodi/Jellyfin/VacuumTube).
   - **Sysctl:** Ship `/usr/lib/sysctl.d/99-htpc-performance.conf` with Bazzite's memory responsiveness, VM watermark, and network queue (`fq` + `bbr`) tuning.
-  - **SSH *(our call)*:** Enable `sshd.service` by default so the HTPC can be administered remotely over the LAN without needing a keyboard plugged into the TV.
+  - **SSH *(our call)*:** Enable `sshd.service` by default so the HTPC can be administered remotely over the LAN without needing a keyboard plugged into the TV. Keep Fedora's default SSH auth policy (both key and password authentication allowed) so first-boot LAN access works without baking personal SSH keys into the repository; document hardening to key-only auth in the README.
   - **Automatic updates *(our call)*:** Keep automatic OS updates (`bootc-fetch-apply-updates.timer` or `rpm-ostreed-automatic.timer`) and a weekly Flatpak update timer enabled so the HTPC stays current with minimal maintenance.
 
 ### 5.7 Bundled Flatpaks
@@ -122,7 +122,7 @@ We ruled out compiling a custom Fedora Kinoite tree via `rpm-ostree compose` / `
   - Failure-tolerant: if offline at first boot, retries on next boot until all three are installed, then writes the completion stamp.
 
 ### 5.8 Build, Signing, and Installation
-- **GitHub Actions CI *(our call)*:** `.github/workflows/build.yml` builds the image on push to `main`, PRs (build-only check), and a weekly schedule; signs published images with `cosign`; pushes to `ghcr.io/<owner>/kinote-bigscreen:latest` and `:45`.
+- **GitHub Actions CI *(our call)*:** `.github/workflows/build.yml` builds the image on push to `main`, PRs (build-only check), and a weekly schedule; signs published images using a static `cosign` keypair (`cosign.pub` committed in the repo, `SIGNING_SECRET` in GitHub Secrets, matching `ublue-os/image-template`); pushes to `ghcr.io/<owner>/kinote-bigscreen:latest` and `:45`. *(Host image verification policy and package visibility pending confirmation.)*
 - **Installation paths *(our call)*:**
   - Primary: Rebase an existing Fedora Kinoite 45 installation via `sudo bootc switch ghcr.io/<owner>/kinote-bigscreen:latest` (or `rpm-ostree rebase`), plus README instructions for applying Kaveri kargs if upgrading from a pre-existing install.
   - Secondary: Optional manual-dispatch workflow (or local script) using `bootc-image-builder` to build an installer ISO for fresh installs.
