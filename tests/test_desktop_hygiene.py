@@ -82,6 +82,8 @@ class TestDesktopHygieneAndCodecs(unittest.TestCase):
             "rpmfusion-nonfree-release",
             "mesa-va-drivers-freeworld",
             "libavcodec-freeworld",
+            "gstreamer1-vaapi",
+            "mesa-vdpau-drivers",
         ):
             self.assertNotIn(forbidden, text, f"30-codecs.sh must not reference {forbidden}")
         for required in (
@@ -93,8 +95,7 @@ class TestDesktopHygieneAndCodecs(unittest.TestCase):
             "gstreamer1-plugins-bad",
             "gstreamer1-libav",
             "KERNEL_EXCLUDE",
+            "rpm -q --whatprovides",
         ):
             self.assertIn(required, text)
-        self.assertIn("OPTIONAL_CODEC_PKGS=(", text)
-        self.assertIn("--skip-unavailable", text)
         self.assertNotIn("|| log", text)

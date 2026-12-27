@@ -19,7 +19,7 @@ CORE_MEDIA_PKGS=(
 
 missing_core=()
 for pkg in "${CORE_MEDIA_PKGS[@]}"; do
-    if ! rpm -q "${pkg}" >/dev/null 2>&1; then
+    if ! rpm -q --whatprovides "${pkg}" >/dev/null 2>&1; then
         missing_core+=("${pkg}")
     fi
 done
@@ -40,18 +40,11 @@ CODEC_PKGS=(
 log "Installing required GStreamer multimedia codec packages"
 dnf5 -y install "${KERNEL_EXCLUDE}" --allowerasing "${CODEC_PKGS[@]}"
 
-OPTIONAL_CODEC_PKGS=(
-    gstreamer1-vaapi
-    mesa-vdpau-drivers
-)
-
-log "Installing optional multimedia codec packages if available"
-dnf5 -y install "${KERNEL_EXCLUDE}" --skip-unavailable "${OPTIONAL_CODEC_PKGS[@]}"
-
 log "Verifying full ffmpeg and AMD VA-API multimedia stack"
 if rpm -q ffmpeg-free >/dev/null 2>&1; then
     die "Conflicting ffmpeg-free is installed instead of full ffmpeg"
 fi
-rpm -q mesa-va-drivers ffmpeg ffmpeg-libs
+rpm -q --whatprovides mesa-va-drivers
+rpm -q ffmpeg ffmpeg-libs
 
 log "Non-free AMD codec setup complete"
