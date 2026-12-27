@@ -1,0 +1,100 @@
+name: Build and Sign Container Image
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  schedule:
+    # Weekly rebuild every Sunday at 03:00 UTC
+    - cron: "0 3 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+env:
+  FEDORA_VERSION: "45"
+  IMAGE_REGISTRY: ghcr.io
+  IMAGE_NAME: kinote-bigscreen
+
+jobs:
+  build:
+    name: Test, Build, and Sign (${{ env.FEDORA_VERSION }})
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run unit tests and shell syntax checks
+        run: |
+          python3 -m unittest discover -s tests -v
+          find build_files system_files/usr/libexec -type f -exec bash -n {} +
+
+      - name: Compute image metadata
+        id: meta
+        env:
+          RAW_OWNER: ${{ github.repository_owner }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          owner="$(printf '%s' "${RAW_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          image_ref="${IMAGE_REGISTRY}/${owner}/${IMAGE_NAME}"
+          if [[ "${EVENT_NAME}" != "pull_request" && -f cosign.pub ]]; then
+            require_signing_key="1"
+          else
+            require_signing_key="0"
+          fi
+          {
+            echo "owner=${owner}"
+            echo "image_ref=${image_ref}"
+            echo "require_signing_key=${require_signing_key}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Build container image
+        run: |
+          sudo podman build \
+            --build-arg FEDORA_VERSION="${FEDORA_VERSION}" \
+            --build-arg IMAGE_REGISTRY="${IMAGE_REGISTRY}" \
+            --build-arg IMAGE_OWNER="${{ steps.meta.outputs.owner }}" \
+            --build-arg IMAGE_NAME="${IMAGE_NAME}" \
+            --build-arg REQUIRE_SIGNING_KEY="${{ steps.meta.outputs.require_signing_key }}" \
+            -t "${{ steps.meta.outputs.image_ref }}:${FEDORA_VERSION}" \
+            -t "${{ steps.meta.outputs.image_ref }}:latest" \
+            -f Containerfile \
+            .
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "${GITHUB_TOKEN}" | sudo podman login "${IMAGE_REGISTRY}" -u "${{ github.actor }}" --password-stdin
+
+      - name: Push images to GHCR
+        id: push
+        if: github.event_name != 'pull_request'
+        run: |
+          sudo podman push --digestfile=/tmp/image.digest "${{ steps.meta.outputs.image_ref }}:${FEDORA_VERSION}"
+          sudo podman push "${{ steps.meta.outputs.image_ref }}:latest"
+          digest="$(tr -d '[:space:]' < /tmp/image.digest)"
+          echo "digest=${digest}" >> "${GITHUB_OUTPUT}"
+
+      - name: Install cosign
+        if: github.event_name != 'pull_request' && steps.meta.outputs.require_signing_key == '1'
+        uses: sigstore/cosign-installer@v3
+
+      - name: Sign published image digest
+        if: github.event_name != 'pull_request' && steps.meta.outputs.require_signing_key == '1'
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}
+          COSIGN_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [[ -z "${COSIGN_PRIVATE_KEY}" ]]; then
+            echo "ERROR: cosign.pub is present (REQUIRE_SIGNING_KEY=1) but SIGNING_SECRET is not set." >&2
+            exit 1
+          fi
+          printf '%s' "${GITHUB_TOKEN}" | cosign login "${IMAGE_REGISTRY}" -u "${{ github.actor }}" --password-stdin
+          cosign sign --yes --key env://COSIGN_PRIVATE_KEY "${{ steps.meta.outputs.image_ref }}@${{ steps.push.outputs.digest }}"

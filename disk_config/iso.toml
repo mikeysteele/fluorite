@@ -1,0 +1,11 @@
+# bootc-image-builder configuration for anaconda-iso builds.
+# Preserves Fedora's signed shim EFI Secure Boot chain from the container image.
+
+[customizations]
+
+[customizations.installer.kickstart]
+contents = """
+%post
+# Optional post-install customization hook (runs inside the installed target).
+%end
+"""

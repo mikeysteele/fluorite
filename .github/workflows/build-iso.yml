@@ -1,0 +1,71 @@
+name: Build Installer ISO
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "GHCR image tag to convert into an installer ISO"
+        required: false
+        default: "45"
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  IMAGE_REGISTRY: ghcr.io
+  IMAGE_NAME: kinote-bigscreen
+
+jobs:
+  build-iso:
+    name: Build Anaconda ISO
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compute image reference
+        id: meta
+        env:
+          RAW_OWNER: ${{ github.repository_owner }}
+          IMAGE_TAG: ${{ inputs.image_tag || '45' }}
+        run: |
+          owner="$(printf '%s' "${RAW_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          image_ref="${IMAGE_REGISTRY}/${owner}/${IMAGE_NAME}:${IMAGE_TAG}"
+          echo "image_ref=${image_ref}" >> "${GITHUB_OUTPUT}"
+
+      - name: Log in to GHCR and pull image
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "${GITHUB_TOKEN}" | sudo podman login "${IMAGE_REGISTRY}" -u "${{ github.actor }}" --password-stdin
+          sudo podman pull "${{ steps.meta.outputs.image_ref }}"
+
+      - name: Build ISO with bootc-image-builder
+        run: |
+          mkdir -p output
+          sudo podman run --rm --privileged --pull=newer \
+            --security-opt label=type:unconfined_t \
+            -v "${PWD}/disk_config/iso.toml:/config.toml:ro" \
+            -v "${PWD}/output:/output" \
+            -v /var/lib/containers/storage:/var/lib/containers/storage \
+            quay.io/centos-bootc/bootc-image-builder:latest \
+            --type anaconda-iso \
+            --config /config.toml \
+            --rootfs ext4 \
+            --local \
+            "${{ steps.meta.outputs.image_ref }}"
+
+      - name: Generate ISO checksum
+        run: |
+          find output -name '*.iso' -exec sha256sum {} + | tee output/SHA256SUMS
+
+      - name: Upload installer ISO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kinote-bigscreen-iso-${{ inputs.image_tag || '45' }}
+          path: |
+            output/**/*.iso
+            output/SHA256SUMS
+          if-no-files-found: error
