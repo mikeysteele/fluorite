@@ -23,7 +23,8 @@ The target machine is an **AMD Kaveri** (GCN 1.1 / GFX7 / Sea Islands) HTPC that
 - **HTPC-relevant Bazzite performance tweaks:** Bring over Bazzite's `tuned` profile, `zram` configuration, memory/network/responsiveness `sysctl` tweaks, and game controller udev/input support.
 - **Input support:** Support USB/IR remotes, gamepads, and mini-keyboards out of the box.
 - **Bundled media Flatpaks:** Pre-configure Flathub and automatically install **VacuumTube** (`rocks.shy.VacuumTube`), **Kodi** (`tv.kodi.Kodi`), and **Jellyfin Desktop** (`org.jellyfin.JellyfinDesktop`).
-- **Reproducible OCI builds:** Build and sign the image via GitHub Actions to GHCR (`bootc switch` / `rpm-ostree rebase` ready), plus support local builds with `podman`.
+- **Secure Boot support:** Keep Secure Boot usable via Universal Blue's signed OGC kernel and akmods (`ublue-os-akmods-addons` / MOK certificate enrollment).
+- **Reproducible public signed OCI builds:** Build and sign public images via GitHub Actions to GHCR with enforced host signature verification (`cosign` + `ostree-image-signed:` / `bootc switch`), plus support local builds with `podman`.
 
 ### Non-Goals
 - **No NVIDIA support:** Single AMD/Intel Mesa x86_64 image only; no NVIDIA driver layers or multi-GPU matrix.
@@ -80,6 +81,7 @@ We ruled out compiling a custom Fedora Kinoite tree via `rpm-ostree compose` / `
 - **Hard version gate:** Build script verifies the installed kernel version is `>= 7.3` (using `sort -V` / version comparison) and fails the build if it is lower. *(Our call: no silent fallback to non-OGC kernels; `ublue-os/akmods:ogc-45` already tracks Linux `7.3.x`, e.g., `7.3.4-ogc9.1.fc45.x86_64`, so a version below `7.3` should halt the build rather than swap in a different kernel stack.)*
 - Regenerate the initramfs (`dracut`) for the installed OGC kernel so the image boots cleanly.
 - **Kaveri kernel arguments *(our call)*:** Ship `/usr/lib/bootc/kargs.d/10-amd-kaveri.toml` adding `radeon.cik_support=0`, `amdgpu.cik_support=1`, and `amdgpu.dc=1` so `amdgpu` and Display Core are guaranteed active on Kaveri hardware. Document the equivalent `rpm-ostree kargs` one-liner in the README for systems rebasing from an existing Kinoite install.
+- **Secure Boot:** Install Universal Blue's akmods MOK certificate package (`ublue-os-akmods-addons` / `/etc/pki/akmods/certs/akmods-ublue.der` from `akmods:ogc-45` or `kinoite-main:45`, exact path verified at build time), verify the OGC kernel (`vmlinuz`) and any added controller kmods are signed, and ship a small helper/README instructions for `mokutil --import` enrollment (plus ensure the optional `bootc-image-builder` ISO preserves Fedora's signed `shim` chain).
 
 ### 5.3 Plasma Bigscreen & KDE Desktop Pruning
 - **Install:** `plasma-bigscreen`, `plasma-bigscreen-wayland`, `plasma-remotecontrollers`.
@@ -110,7 +112,7 @@ We ruled out compiling a custom Fedora Kinoite tree via `rpm-ostree compose` / `
   - **ZRAM:** Configure `/usr/lib/systemd/zram-generator.conf` with `zstd` compression and tuned sizing for smooth playback and multi-app switching (Kodi/Jellyfin/VacuumTube).
   - **Sysctl:** Ship `/usr/lib/sysctl.d/99-htpc-performance.conf` with Bazzite's memory responsiveness, VM watermark, and network queue (`fq` + `bbr`) tuning.
   - **SSH *(our call)*:** Enable `sshd.service` by default so the HTPC can be administered remotely over the LAN without needing a keyboard plugged into the TV. Keep Fedora's default SSH auth policy (both key and password authentication allowed) so first-boot LAN access works without baking personal SSH keys into the repository; document hardening to key-only auth in the README.
-  - **Automatic updates *(our call)*:** Keep automatic OS updates (`bootc-fetch-apply-updates.timer` or `rpm-ostreed-automatic.timer`) and a weekly Flatpak update timer enabled so the HTPC stays current with minimal maintenance.
+  - **Automatic updates & maintenance window:** Stage OS updates in the background without interrupting playback (override `bootc-fetch-apply-updates.service` to stage-only or use `rpm-ostreed-automatic` in `stage` mode, avoiding mid-playback reboots), and ship a scheduled maintenance window reboot timer *(our call: default 04:00 AM daily via a systemd timer + script that reboots only if a new OS deployment is staged, easily overridden via systemd drop-in)* alongside a weekly Flatpak update timer.
 
 ### 5.7 Bundled Flatpaks
 - **First-boot installation *(our call on delivery mechanism)*:** Because Flatpaks reside in host `/var/lib/flatpak` rather than the immutable `/usr` OSTree layer:
@@ -122,10 +124,11 @@ We ruled out compiling a custom Fedora Kinoite tree via `rpm-ostree compose` / `
   - Failure-tolerant: if offline at first boot, retries on next boot until all three are installed, then writes the completion stamp.
 
 ### 5.8 Build, Signing, and Installation
-- **GitHub Actions CI *(our call)*:** `.github/workflows/build.yml` builds the image on push to `main`, PRs (build-only check), and a weekly schedule; signs published images using a static `cosign` keypair (`cosign.pub` committed in the repo, `SIGNING_SECRET` in GitHub Secrets, matching `ublue-os/image-template`); pushes to `ghcr.io/<owner>/kinote-bigscreen:latest` and `:45`. *(Host image verification policy and package visibility pending confirmation.)*
+- **GitHub Actions CI & Signing:** `.github/workflows/build.yml` builds on push to `main`, PRs (build-only check), and a weekly schedule; publishes **public** images to `ghcr.io/<owner>/kinote-bigscreen:latest` and `:45`; and signs published images with a static `cosign` keypair (`cosign.pub` committed in the repo, `SIGNING_SECRET` in GitHub Secrets, matching `ublue-os/image-template`).
+- **Host Signature Verification:** Ship `/etc/containers/policy.json` (or policy drop-in / `ublue-os-signing` convention) and `/etc/containers/registries.d/` configuring `cosign.pub` verification for `ghcr.io/<owner>/kinote-bigscreen` so rebases and automatic updates verify image signatures.
 - **Installation paths *(our call)*:**
-  - Primary: Rebase an existing Fedora Kinoite 45 installation via `sudo bootc switch ghcr.io/<owner>/kinote-bigscreen:latest` (or `rpm-ostree rebase`), plus README instructions for applying Kaveri kargs if upgrading from a pre-existing install.
-  - Secondary: Optional manual-dispatch workflow (or local script) using `bootc-image-builder` to build an installer ISO for fresh installs.
+  - Primary: Rebase an existing Fedora Kinoite 45 installation onto the signed public image (`sudo bootc switch` / `sudo rpm-ostree rebase ostree-image-signed:docker://ghcr.io/<owner>/kinote-bigscreen:latest`), plus README steps for MOK enrollment (`mokutil --import`) if Secure Boot is enabled and applying Kaveri kargs on pre-existing installs.
+  - Secondary: Optional manual-dispatch workflow (or local script) using `bootc-image-builder` to build a fresh-install ISO.
 - **Local builds:** Provide both a `Justfile` (Universal Blue convention) and plain `podman build` commands in the README so local builds work even without `just` installed.
 
 ## 6. Left to the Builder
@@ -137,3 +140,4 @@ The following implementation details are intentionally left to the planning/buil
 - Exact codec packages already pre-installed in `kinoite-main:45` vs. which RPM Fusion packages need explicit installation/swapping.
 - Exact `dracut` flags and `bootc container lint` compliance checks.
 - Exact `tuned.conf`, `zram-generator.conf`, and `sysctl.d` parameter values verified against current `ublue-os/bazzite` `system_files/`.
+- Exact MOK certificate path (`akmods-ublue.der` / `public_key.der`) and signature verification check (`sbverify` / `modinfo`) for the OGC kernel and controller kmods from `ghcr.io/ublue-os/akmods:ogc-45`.
