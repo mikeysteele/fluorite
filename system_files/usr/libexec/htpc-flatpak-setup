@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+FLATPAK="${FLATPAK_BIN:-flatpak}"
+STAMP="${STAMP_FILE:-/var/lib/htpc-bigscreen/flatpaks-installed}"
+FLATHUB_REPO="https://dl.flathub.org/repo/flathub.flatpakrepo"
+APPS=(
+    "rocks.shy.VacuumTube"
+    "tv.kodi.Kodi"
+    "org.jellyfin.JellyfinDesktop"
+)
+
+if [[ -e "${STAMP}" ]]; then
+    exit 0
+fi
+
+"${FLATPAK}" remote-add --if-not-exists --system flathub "${FLATHUB_REPO}"
+
+failed=0
+for app in "${APPS[@]}"; do
+    if ! "${FLATPAK}" install --system --or-update -y --noninteractive flathub "${app}"; then
+        echo "htpc-flatpak-setup: failed to install ${app}" >&2
+        failed=1
+    fi
+done
+
+if [[ "${failed}" -ne 0 ]]; then
+    exit 1
+fi
+
+STAMP_DIR="$(dirname "${STAMP}")"
+mkdir -p "${STAMP_DIR}"
+
+TMP_FILE="$(mktemp "${STAMP_DIR}/.flatpaks-installed.XXXXXX")"
+trap 'rm -f "${TMP_FILE}"' EXIT
+
+date -u +%Y-%m-%dT%H:%M:%SZ > "${TMP_FILE}"
+chmod 0644 "${TMP_FILE}"
+mv -f "${TMP_FILE}" "${STAMP}"
