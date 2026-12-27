@@ -71,6 +71,29 @@ class TestMaintenanceRebootAndTweaks(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(called, "")
 
+    def test_fails_loudly_when_jq_is_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = pathlib.Path(tmp)
+            reboot_log = tmp_path / "reboot.log"
+            fake_systemctl = tmp_path / "systemctl"
+            fake_systemctl.write_text(f'#!/usr/bin/env bash\necho "$@" >> "{reboot_log}"\n')
+            fake_systemctl.chmod(0o755)
+            fake_bootc = tmp_path / "bootc"
+            fake_bootc.write_text('#!/usr/bin/env bash\necho \'{"status":{"staged":{}}}\'\n')
+            fake_bootc.chmod(0o755)
+            empty_bin = tmp_path / "empty-bin"
+            empty_bin.mkdir()
+
+            env = {
+                "SYSTEMCTL_BIN": str(fake_systemctl),
+                "BOOTC_BIN": str(fake_bootc),
+                "PATH": str(empty_bin),
+            }
+            res = subprocess.run(["/usr/bin/bash", str(SCRIPT)], env=env, capture_output=True, text=True)
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("jq", res.stderr)
+            self.assertFalse(reboot_log.exists())
+
     def test_stage_only_dropin_and_maintenance_timer_and_tuning_files(self):
         dropin = (REPO / "system_files/usr/lib/systemd/system/bootc-fetch-apply-updates.service.d/10-stage-only.conf").read_text()
         self.assertIn("ExecStart=\nExecStart=/usr/bin/bootc upgrade --quiet", dropin)
@@ -126,4 +149,8 @@ class TestMaintenanceRebootAndTweaks(unittest.TestCase):
             self.assertIn(unit, tweaks)
         self.assertIn("rpm-ostreed-automatic.timer", tweaks)
         self.assertIn("balanced-htpc", tweaks)
+        self.assertIn("/etc/tuned/profile_mode", tweaks)
+        self.assertIn("manual", tweaks)
+        self.assertIn("command -v jq", tweaks)
+        self.assertNotIn("|| true", tweaks)
         self.assertNotIn("PasswordAuthentication no", tweaks)

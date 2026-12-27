@@ -5,6 +5,8 @@ BOOTC_BIN="${BOOTC_BIN:-bootc}"
 RPM_OSTREE_BIN="${RPM_OSTREE_BIN:-rpm-ostree}"
 SYSTEMCTL_BIN="${SYSTEMCTL_BIN:-systemctl}"
 
+command -v jq >/dev/null 2>&1 || { echo "htpc-maintenance-reboot: jq is required to inspect staged deployments" >&2; exit 1; }
+
 is_available() {
     local bin="$1"
     if [[ "${bin}" == */* ]]; then
