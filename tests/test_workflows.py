@@ -14,6 +14,7 @@ class TestWorkflowsAndDocs(unittest.TestCase):
         self.assertIn("cosign", wf)
         self.assertIn("SIGNING_SECRET", wf)
         self.assertIn("schedule:", wf)
+        self.assertNotIn("name: Test, Build, and Sign (${{ env.", wf)
         self.assertIn("REQUIRE_SIGNING_KEY", wf)
         self.assertIn("cosign.pub", wf)
         self.assertIn("tr '[:upper:]' '[:lower:]'", wf)
