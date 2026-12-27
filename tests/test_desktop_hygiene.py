@@ -60,6 +60,15 @@ class TestDesktopHygieneAndCodecs(unittest.TestCase):
             for forbidden in ("steam", "lutris", "gamescope", "libcec", "cec-utils"):
                 self.assertNotIn(forbidden, text.lower(), f"{rel} should not install {forbidden}")
 
+    def test_remotecontrollers_is_optional_not_required(self):
+        text = (REPO / "build_files/20-bigscreen.sh").read_text()
+        required_block = text.split("REQUIRED_PKGS=(", 1)[1].split(")", 1)[0]
+        self.assertNotIn("plasma-remotecontrollers", required_block)
+        optional_block = text.split("OPTIONAL_PKGS=(", 1)[1].split(")", 1)[0]
+        self.assertIn("plasma-remotecontrollers", optional_block)
+        self.assertIn("game-devices-udev", optional_block)
+        self.assertIn("--skip-unavailable", text)
+
     def test_scripts_exclude_kernel_packages_from_dnf5(self):
         for rel in ("build_files/20-bigscreen.sh", "build_files/30-codecs.sh"):
             text = (REPO / rel).read_text()

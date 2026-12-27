@@ -82,7 +82,6 @@ if [[ "${BIGSCREEN_LIB_ONLY:-0}" != "1" ]]; then
     REQUIRED_PKGS=(
         plasma-bigscreen
         plasma-bigscreen-wayland
-        plasma-remotecontrollers
         konsole
         openssh-server
         v4l-utils
@@ -92,8 +91,14 @@ if [[ "${BIGSCREEN_LIB_ONLY:-0}" != "1" ]]; then
     log "Installing Plasma Bigscreen Wayland and core HTPC packages"
     dnf5 -y install "${KERNEL_EXCLUDE}" --setopt=install_weak_deps=False "${REQUIRED_PKGS[@]}"
 
-    log "Installing optional game-devices-udev package if available"
-    dnf5 -y install "${KERNEL_EXCLUDE}" --skip-unavailable --setopt=install_weak_deps=False game-devices-udev
+    # Not packaged in every Fedora release; Bigscreen still works without them.
+    OPTIONAL_PKGS=(
+        plasma-remotecontrollers
+        game-devices-udev
+    )
+
+    log "Installing optional input packages if available: ${OPTIONAL_PKGS[*]}"
+    dnf5 -y install "${KERNEL_EXCLUDE}" --skip-unavailable --setopt=install_weak_deps=False "${OPTIONAL_PKGS[@]}"
 
     PRUNE_PKGS=(
         dolphin
