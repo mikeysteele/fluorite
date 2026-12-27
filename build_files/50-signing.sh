@@ -15,6 +15,7 @@ REGISTRIES_D_FILE="${REGISTRIES_D_FILE:-/etc/containers/registries.d/kinote-bigs
 REQUIRE_SIGNING_KEY="${REQUIRE_SIGNING_KEY:-0}"
 
 IMAGE_REF="${IMAGE_REGISTRY}/${IMAGE_OWNER}/${IMAGE_NAME}"
+IMAGE_REF="${IMAGE_REF,,}"
 
 is_valid_pub_key() {
     local path="$1"

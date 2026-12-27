@@ -10,7 +10,13 @@ SIGNING_SCRIPT = REPO / "build_files/50-signing.sh"
 
 
 class TestSigningAndContainerfile(unittest.TestCase):
-    def _run_signing(self, tmp_path: pathlib.Path, pub_text: str | None, require_key: str = "1"):
+    def _run_signing(
+        self,
+        tmp_path: pathlib.Path,
+        pub_text: str | None,
+        require_key: str = "1",
+        image_owner: str = "alice",
+    ):
         policy = tmp_path / "policy.json"
         policy.write_text(json.dumps({
             "default": [{"type": "reject"}],
@@ -28,7 +34,7 @@ class TestSigningAndContainerfile(unittest.TestCase):
         pub_dst = tmp_path / "pki/kinote-bigscreen.pub"
         env = {
             "IMAGE_REGISTRY": "ghcr.io",
-            "IMAGE_OWNER": "alice",
+            "IMAGE_OWNER": image_owner,
             "IMAGE_NAME": "kinote-bigscreen",
             "COSIGN_PUB_SRC": str(pub_src),
             "COSIGN_PUB_DST": str(pub_dst),
@@ -108,9 +114,33 @@ class TestSigningAndContainerfile(unittest.TestCase):
         self.assertTrue(reg_path.exists())
         self.assertIn("use-sigstore-attachments: true", reg_path.read_text())
 
+    def test_lowercases_image_ref_for_policy_and_registry_yaml(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pub = "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEtest\n-----END PUBLIC KEY-----\n"
+            res, policy, _, reg_file = self._run_signing(
+                pathlib.Path(tmp), pub, require_key="1", image_owner="AliceOrg"
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("ghcr.io/aliceorg/kinote-bigscreen", policy["transports"]["docker"])
+            self.assertNotIn("ghcr.io/AliceOrg/kinote-bigscreen", policy["transports"]["docker"])
+            reg_text = reg_file.read_text()
+            self.assertIn("ghcr.io/aliceorg/kinote-bigscreen:", reg_text)
+            self.assertNotIn("AliceOrg", reg_text)
+
     def test_justfile_has_recipes(self):
         jf = (REPO / "Justfile").read_text()
         for recipe in ("test", "build", "lint", "build-iso"):
             self.assertRegex(jf, rf"(?m)^{recipe}\b.*:")
         self.assertIn("podman", jf)
         self.assertIn("python3", jf)
+        self.assertIn("--type anaconda-iso", jf)
+
+    def test_containerignore_excludes_private_keys_and_artifacts(self):
+        ci_path = REPO / ".containerignore"
+        self.assertTrue(ci_path.exists())
+        lines = {line.strip() for line in ci_path.read_text().splitlines() if line.strip()}
+        self.assertIn("cosign.key", lines)
+        self.assertIn("output/", lines)
+        self.assertNotIn("cosign.pub", lines)
+        self.assertNotIn("build_files/", lines)
+        self.assertNotIn("system_files/", lines)

@@ -29,6 +29,7 @@ lint:
     podman run --rm {{full_image}} bootc container lint
 
 # Build a bootable installer ISO from the local container image
+# Note: requires rootful podman (sudo) when mounting /var/lib/containers/storage
 build-iso:
     mkdir -p output
     podman run --rm --privileged --pull=newer \
@@ -36,7 +37,7 @@ build-iso:
         -v ./output:/output \
         -v /var/lib/containers/storage:/var/lib/containers/storage \
         quay.io/centos-bootc/bootc-image-builder:latest \
-        --type iso \
+        --type anaconda-iso \
         --rootfs ext4 \
         --local \
         {{full_image}}
