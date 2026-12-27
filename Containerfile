@@ -1,7 +1,7 @@
 ARG FEDORA_VERSION=45
 ARG IMAGE_REGISTRY=ghcr.io
 ARG IMAGE_OWNER=local
-ARG IMAGE_NAME=kinote-bigscreen
+ARG IMAGE_NAME=fluorite
 ARG REQUIRE_SIGNING_KEY=0
 
 FROM ghcr.io/ublue-os/akmods:ogc-${FEDORA_VERSION} AS akmods
@@ -11,11 +11,11 @@ FROM ghcr.io/ublue-os/kinoite-main:${FEDORA_VERSION}
 ARG FEDORA_VERSION=45
 ARG IMAGE_REGISTRY=ghcr.io
 ARG IMAGE_OWNER=local
-ARG IMAGE_NAME=kinote-bigscreen
+ARG IMAGE_NAME=fluorite
 ARG REQUIRE_SIGNING_KEY=0
 
-LABEL org.opencontainers.image.title="kinote-bigscreen" \
-      org.opencontainers.image.description="Fedora Kinoite HTPC image with OGC kernel and KDE Plasma Bigscreen" \
+LABEL org.opencontainers.image.title="fluorite" \
+      org.opencontainers.image.description="Fluorite — independent HTPC bootc image with OGC kernel and KDE Plasma Bigscreen" \
       org.opencontainers.image.base.name="ghcr.io/ublue-os/kinoite-main:${FEDORA_VERSION}" \
       containers.bootc="1"
 

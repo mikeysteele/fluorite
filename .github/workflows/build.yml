@@ -18,7 +18,7 @@ permissions:
 env:
   FEDORA_VERSION: "45"
   IMAGE_REGISTRY: ghcr.io
-  IMAGE_NAME: kinote-bigscreen
+  IMAGE_NAME: fluorite
 
 jobs:
   build:

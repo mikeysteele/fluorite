@@ -40,7 +40,7 @@ class TestWorkflowsAndDocs(unittest.TestCase):
         self.assertIn("cd output", wf)
         self.assertIn("[[ -s output/SHA256SUMS ]]", wf)
         self.assertIn("^[A-Za-z0-9._-]+$", wf)
-        self.assertIn("name: kinote-bigscreen-iso-${{ steps.meta.outputs.image_tag }}", wf)
+        self.assertIn("name: fluorite-iso-${{ steps.meta.outputs.image_tag }}", wf)
         # Ensure steps.meta.outputs.image_ref is passed via env:, never interpolated in run:
         in_run = False
         run_indent = 0

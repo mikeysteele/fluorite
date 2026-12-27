@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared logging and kernel version gate helpers for kinote-bigscreen build scripts.
+# Shared logging and kernel version gate helpers for fluorite build scripts.
 
 log() {
     printf '[%s] %s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" "$*"

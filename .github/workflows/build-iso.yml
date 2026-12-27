@@ -15,7 +15,7 @@ permissions:
 
 env:
   IMAGE_REGISTRY: ghcr.io
-  IMAGE_NAME: kinote-bigscreen
+  IMAGE_NAME: fluorite
 
 jobs:
   build-iso:
@@ -80,7 +80,7 @@ jobs:
       - name: Upload installer ISO artifact
         uses: actions/upload-artifact@v4
         with:
-          name: kinote-bigscreen-iso-${{ steps.meta.outputs.image_tag }}
+          name: fluorite-iso-${{ steps.meta.outputs.image_tag }}
           path: |
             output/**/*.iso
             output/SHA256SUMS

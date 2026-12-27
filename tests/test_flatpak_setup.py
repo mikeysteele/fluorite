@@ -86,7 +86,7 @@ class TestFlatpakSetup(unittest.TestCase):
         self.assertIn("network-online.target", setup["Unit"]["Wants"])
         self.assertEqual(
             setup["Unit"]["ConditionPathExists"],
-            "!/var/lib/htpc-bigscreen/flatpaks-installed",
+            "!/var/lib/fluorite/flatpaks-installed",
         )
         self.assertEqual(setup["Service"]["Type"], "oneshot")
         self.assertEqual(setup["Service"]["ExecStart"], "/usr/libexec/htpc-flatpak-setup")

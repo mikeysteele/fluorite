@@ -2,7 +2,7 @@
 set -euo pipefail
 
 FLATPAK="${FLATPAK_BIN:-flatpak}"
-STAMP="${STAMP_FILE:-/var/lib/htpc-bigscreen/flatpaks-installed}"
+STAMP="${STAMP_FILE:-/var/lib/fluorite/flatpaks-installed}"
 FLATHUB_REPO="https://dl.flathub.org/repo/flathub.flatpakrepo"
 APPS=(
     "rocks.shy.VacuumTube"

@@ -26,16 +26,16 @@ class TestSigningAndContainerfile(unittest.TestCase):
                 }
             },
         }))
-        reg_file = tmp_path / "registries.d/kinote-bigscreen.yaml"
+        reg_file = tmp_path / "registries.d/fluorite.yaml"
         reg_file.parent.mkdir(parents=True, exist_ok=True)
         pub_src = tmp_path / "cosign.pub"
         if pub_text is not None:
             pub_src.write_text(pub_text)
-        pub_dst = tmp_path / "pki/kinote-bigscreen.pub"
+        pub_dst = tmp_path / "pki/fluorite.pub"
         env = {
             "IMAGE_REGISTRY": "ghcr.io",
             "IMAGE_OWNER": image_owner,
-            "IMAGE_NAME": "kinote-bigscreen",
+            "IMAGE_NAME": "fluorite",
             "COSIGN_PUB_SRC": str(pub_src),
             "COSIGN_PUB_DST": str(pub_dst),
             "POLICY_JSON": str(policy),
@@ -53,14 +53,14 @@ class TestSigningAndContainerfile(unittest.TestCase):
             res, policy, pub_dst, reg_file = self._run_signing(tmp_path, pub, require_key="1")
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertIn("ghcr.io/ublue-os", policy["transports"]["docker"])
-            custom = policy["transports"]["docker"]["ghcr.io/alice/kinote-bigscreen"]
+            custom = policy["transports"]["docker"]["ghcr.io/alice/fluorite"]
             self.assertEqual(custom[0]["type"], "sigstoreSigned")
             self.assertEqual(custom[0]["keyPath"], str(pub_dst))
             self.assertEqual(custom[0]["signedIdentity"], {"type": "matchRepository"})
             self.assertTrue(pub_dst.exists())
             self.assertEqual(stat.S_IMODE(pub_dst.stat().st_mode), 0o644)
             self.assertEqual(pub_dst.read_text(), pub)
-            self.assertIn("ghcr.io/alice/kinote-bigscreen:", reg_file.read_text())
+            self.assertIn("ghcr.io/alice/fluorite:", reg_file.read_text())
             self.assertIn("use-sigstore-attachments: true", reg_file.read_text())
 
     def test_fails_when_key_required_but_missing(self):
@@ -72,21 +72,21 @@ class TestSigningAndContainerfile(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             res, policy, pub_dst, _ = self._run_signing(pathlib.Path(tmp), "not a valid pem\n", require_key="1")
             self.assertNotEqual(res.returncode, 0)
-            self.assertNotIn("ghcr.io/alice/kinote-bigscreen", policy["transports"]["docker"])
+            self.assertNotIn("ghcr.io/alice/fluorite", policy["transports"]["docker"])
             self.assertFalse(pub_dst.exists())
 
     def test_skips_cleanly_on_local_dev_build_without_key(self):
         with tempfile.TemporaryDirectory() as tmp:
             res, policy, pub_dst, _ = self._run_signing(pathlib.Path(tmp), None, require_key="0")
             self.assertEqual(res.returncode, 0, res.stderr)
-            self.assertNotIn("ghcr.io/alice/kinote-bigscreen", policy["transports"]["docker"])
+            self.assertNotIn("ghcr.io/alice/fluorite", policy["transports"]["docker"])
             self.assertFalse(pub_dst.exists())
 
     def test_skips_cleanly_on_local_dev_build_with_invalid_key(self):
         with tempfile.TemporaryDirectory() as tmp:
             res, policy, pub_dst, _ = self._run_signing(pathlib.Path(tmp), "not a pem\n", require_key="0")
             self.assertEqual(res.returncode, 0, res.stderr)
-            self.assertNotIn("ghcr.io/alice/kinote-bigscreen", policy["transports"]["docker"])
+            self.assertNotIn("ghcr.io/alice/fluorite", policy["transports"]["docker"])
             self.assertFalse(pub_dst.exists())
 
     def test_containerfile_stages_and_bootc_lint(self):
@@ -110,7 +110,7 @@ class TestSigningAndContainerfile(unittest.TestCase):
             self.assertIn(script, cf)
 
     def test_registries_d_template_exists(self):
-        reg_path = REPO / "system_files/etc/containers/registries.d/kinote-bigscreen.yaml"
+        reg_path = REPO / "system_files/etc/containers/registries.d/fluorite.yaml"
         self.assertTrue(reg_path.exists())
         self.assertIn("use-sigstore-attachments: true", reg_path.read_text())
 
@@ -121,10 +121,10 @@ class TestSigningAndContainerfile(unittest.TestCase):
                 pathlib.Path(tmp), pub, require_key="1", image_owner="AliceOrg"
             )
             self.assertEqual(res.returncode, 0, res.stderr)
-            self.assertIn("ghcr.io/aliceorg/kinote-bigscreen", policy["transports"]["docker"])
-            self.assertNotIn("ghcr.io/AliceOrg/kinote-bigscreen", policy["transports"]["docker"])
+            self.assertIn("ghcr.io/aliceorg/fluorite", policy["transports"]["docker"])
+            self.assertNotIn("ghcr.io/AliceOrg/fluorite", policy["transports"]["docker"])
             reg_text = reg_file.read_text()
-            self.assertIn("ghcr.io/aliceorg/kinote-bigscreen:", reg_text)
+            self.assertIn("ghcr.io/aliceorg/fluorite:", reg_text)
             self.assertNotIn("AliceOrg", reg_text)
 
     def test_justfile_has_recipes(self):

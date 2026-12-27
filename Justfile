@@ -1,7 +1,7 @@
 fedora_version := env("FEDORA_VERSION", "45")
 image_registry := env("IMAGE_REGISTRY", "ghcr.io")
 image_owner := env("IMAGE_OWNER", "local")
-image_name := env("IMAGE_NAME", "kinote-bigscreen")
+image_name := env("IMAGE_NAME", "fluorite")
 image_tag := env("IMAGE_TAG", "latest")
 require_signing_key := env("REQUIRE_SIGNING_KEY", "0")
 full_image := image_registry + "/" + image_owner + "/" + image_name + ":" + image_tag
