@@ -1,0 +1,3 @@
+docker:
+  ghcr.io/local/kinote-bigscreen:
+    use-sigstore-attachments: true
