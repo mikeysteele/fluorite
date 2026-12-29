@@ -20,7 +20,8 @@ env:
 jobs:
   build-iso:
     name: Build Anaconda ISO
-    runs-on: ubuntu-latest
+    # Pin ubuntu-24.04: ubuntu-26.04 (ubuntu-latest) fails osbuild org.osbuild.rpm /dev mount (osbuild/osbuild#2579)
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -46,6 +47,17 @@ jobs:
             echo "image_tag=${IMAGE_TAG}"
             echo "image_ref=${image_ref}"
           } >> "${GITHUB_OUTPUT}"
+
+      - name: Configure Podman overlay storage
+        run: |
+          sudo rm -rf /var/lib/containers/storage
+          sudo mkdir -p /etc/containers
+          sudo tee /etc/containers/storage.conf >/dev/null <<'EOF'
+          [storage]
+          driver = "overlay"
+          runroot = "/run/containers/storage"
+          graphroot = "/var/lib/containers/storage"
+          EOF
 
       - name: Log in to GHCR and pull image
         env:

@@ -35,6 +35,8 @@ class TestWorkflowsAndDocs(unittest.TestCase):
     def test_iso_workflow_and_disk_config(self):
         wf = (REPO / ".github/workflows/build-iso.yml").read_text()
         self.assertIn("workflow_dispatch:", wf)
+        self.assertIn("runs-on: ubuntu-24.04", wf)
+        self.assertIn('driver = "overlay"', wf)
         self.assertIn("quay.io/centos-bootc/bootc-image-builder:latest", wf)
         self.assertIn("--type anaconda-iso", wf)
         self.assertIn("--config /config.toml", wf)
