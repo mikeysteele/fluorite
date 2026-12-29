@@ -34,10 +34,11 @@ build-iso:
     mkdir -p output
     podman run --rm --privileged --pull=newer \
         --security-opt label=type:unconfined_t \
+        -v ./disk_config/iso.toml:/config.toml:ro \
         -v ./output:/output \
         -v /var/lib/containers/storage:/var/lib/containers/storage \
         quay.io/centos-bootc/bootc-image-builder:latest \
         --type anaconda-iso \
+        --config /config.toml \
         --rootfs ext4 \
-        --local \
         {{full_image}}

@@ -69,7 +69,7 @@ jobs:
             --type anaconda-iso \
             --config /config.toml \
             --rootfs ext4 \
-            --local \
+            --chown "$(id -u):$(id -g)" \
             "${IMAGE_REF}"
 
       - name: Generate ISO checksum
@@ -84,4 +84,5 @@ jobs:
           path: |
             output/**/*.iso
             output/SHA256SUMS
+          compression-level: 0
           if-no-files-found: error

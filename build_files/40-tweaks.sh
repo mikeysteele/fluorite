@@ -44,5 +44,11 @@ else
     log "Unit bootc-fetch-apply-updates.timer not present; skipping enable"
 fi
 
+log "Normalizing /usr/lib/os-release for Fluorite branding and bootc-image-builder compatibility"
+update_os_release /usr/lib/os-release
+if [[ -f /etc/os-release && ! -L /etc/os-release ]]; then
+    update_os_release /etc/os-release
+fi
+
 log "Cleaning DNF caches"
 dnf5 clean all
